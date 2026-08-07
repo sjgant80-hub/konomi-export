@@ -1,0 +1,12 @@
+[
+  {
+    "mutation": "> → >=",
+    "snippet": "const [win, lose, winLabel, loseLabel] = ta > tb ? [a, b, 'a', 'b'] : [b, a, 'b', 'a'];",
+    "reason": "pairs.mjs:79 — Equality is unreachable here: the TIE branch above returns whenever the two totals are equal, so this ternary only ever sees unequal operands, where > and >= agree."
+  },
+  {
+    "mutation": "&& → ||",
+    "snippet": "if (wv.verdict === MET && lv.verdict === NOT_MET) {",
+    "reason": "pairs.mjs:101 — Both guards above have already excluded equal verdicts and any N/A, so the only reachable pairs are (MET, NOT_MET) and (NOT_MET, MET). && and || agree on both."
+  }
+]

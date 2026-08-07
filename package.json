@@ -1,0 +1,14 @@
+{
+  "name": "konomi-export",
+  "version": "0.1.0",
+  "description": "Emit SFT and DPO training rows from graded responses, refusing pairs whose chosen side regressed on a protected axis.",
+  "type": "module",
+  "main": "pairs.mjs",
+  "exports": { ".": "./pairs.mjs", "./emit": "./emit.mjs" },
+  "files": ["pairs.mjs", "emit.mjs", "README.md", "LICENSE"],
+  "scripts": { "test": "node test.mjs" },
+  "keywords": ["dpo", "sft", "preference-data", "rlhf", "training-data", "llm-evaluation"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/sjgant80-hub/konomi-export.git" },
+  "homepage": "https://sjgant80-hub.github.io/konomi-export/"
+}

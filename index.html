@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>konomi-export · preference data, with the poisonous pairs refused</title>
+<meta name="description" content="Turn graded responses into SFT and DPO training rows — and refuse the pairs whose higher-scoring side is worse on a protected axis, which aggregate-score selection emits silently.">
+<style>
+:root{
+  --ink:#151714; --ink-2:#3b4038; --ink-3:#69705f; --rule:#dee1d8; --paper:#f8faf6; --raise:#fff;
+  --accent:#3f6b3a; --accent-soft:#e7f0e5; --bad:#a3312c; --good:#1c6b46; --warn:#8a6a12; --flat:#8b9088;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,"Cascadia Mono",Menlo,Consolas,monospace;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Inter,Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --ink:#eef1ea; --ink-2:#bcc2b6; --ink-3:#89907f; --rule:#272b25; --paper:#111310; --raise:#181b16;
+  --accent:#8fc487; --accent-soft:#1c2a1a; --bad:#e0817b; --good:#7ccfa2; --warn:#d3ab4e; --flat:#767c72;
+}}
+:root[data-theme=dark]{
+  --ink:#eef1ea; --ink-2:#bcc2b6; --ink-3:#89907f; --rule:#272b25; --paper:#111310; --raise:#181b16;
+  --accent:#8fc487; --accent-soft:#1c2a1a; --bad:#e0817b; --good:#7ccfa2; --warn:#d3ab4e; --flat:#767c72;
+}
+:root[data-theme=light]{
+  --ink:#151714; --ink-2:#3b4038; --ink-3:#69705f; --rule:#dee1d8; --paper:#f8faf6; --raise:#fff;
+  --accent:#3f6b3a; --accent-soft:#e7f0e5; --bad:#a3312c; --good:#1c6b46; --warn:#8a6a12; --flat:#8b9088;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.wrap{max-width:1060px;margin:0 auto;padding:0 20px}
+h1,h2,h3{text-wrap:balance;margin:0}
+a{color:var(--accent)}
+code,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+header{border-bottom:1px solid var(--rule);padding:34px 0 26px;background:var(--raise);position:relative}
+.eyebrow{font:600 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+h1{font-size:clamp(27px,4.2vw,39px);letter-spacing:-.02em;margin:12px 0 10px;font-weight:650}
+.lede{color:var(--ink-2);max-width:66ch;font-size:17px}
+.theme{position:absolute;top:18px;right:20px;background:none;border:1px solid var(--rule);color:var(--ink-3);border-radius:5px;padding:6px 10px;font:600 11px/1 var(--mono);cursor:pointer}
+.claims{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1px;background:var(--rule);border-block:1px solid var(--rule)}
+.claim{background:var(--paper);padding:18px 20px}
+.claim h3{font-size:13px;margin-bottom:6px}
+.claim p{margin:0;font-size:13.5px;color:var(--ink-3);line-height:1.5}
+nav.tabs{display:flex;gap:2px;border-bottom:1px solid var(--rule);margin-top:30px;flex-wrap:wrap}
+nav.tabs button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;font:600 13px/1 var(--sans);color:var(--ink-3);padding:11px 14px;cursor:pointer}
+nav.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+nav.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+section[hidden]{display:none}
+.panel{padding:26px 0 44px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:14px}
+button.go{background:var(--accent);color:var(--raise);border:0;border-radius:6px;padding:11px 18px;font:600 14px/1 var(--sans);cursor:pointer}
+button.ghost{background:none;color:var(--ink-2);border:1px solid var(--rule);border-radius:6px;padding:10px 14px;font:600 13px/1 var(--sans);cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.headline{margin-top:20px;border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:0 9px 9px 0;background:var(--raise);padding:20px 22px}
+.headline .k{font:700 10.5px/1 var(--mono);letter-spacing:.1em;color:var(--ink-3)}
+.headline .s{font-size:18px;margin-top:10px;line-height:1.45}
+.card{border:1px solid var(--rule);border-radius:9px;background:var(--raise);padding:16px 18px;margin-top:12px}
+.card.refused{border-left:3px solid var(--bad);border-radius:0 9px 9px 0}
+.card.accepted{border-left:3px solid var(--good);border-radius:0 9px 9px 0}
+.card .tag{font:700 10px/1 var(--mono);letter-spacing:.09em}
+.card.refused .tag{color:var(--bad)} .card.accepted .tag{color:var(--good)}
+.card .d{font-size:13.5px;color:var(--ink-2);margin-top:7px;line-height:1.5}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:700px){.sides{grid-template-columns:1fr}}
+.side{border:1px solid var(--rule);border-radius:7px;padding:11px 13px}
+.side h4{margin:0 0 6px;font:600 11px/1 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+.side .txt{font-size:13.5px}
+.side .sc{font:600 20px/1.2 var(--mono);margin-top:8px}
+.axrow{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
+.axrow b{font:600 10px/1 var(--mono);padding:4px 6px;border-radius:4px;background:var(--accent-soft);color:var(--ink-3)}
+.axrow b.up{color:var(--good)} .axrow b.down{color:var(--bad)}
+pre{background:var(--accent-soft);border:1px solid var(--rule);border-radius:7px;padding:13px;overflow-x:auto;font:12px/1.55 var(--mono);margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:14px}
+th,td{text-align:left;padding:8px 9px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font:600 10px/1.3 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+td.n{font-family:var(--mono);text-align:right}
+.scroll{overflow-x:auto}
+.note{font-size:13px;color:var(--ink-3);margin-top:10px;max-width:74ch}
+footer{border-top:1px solid var(--rule);padding:26px 0 46px;color:var(--ink-3);font-size:13px;margin-top:20px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <button class="theme" id="theme">THEME</button>
+    <div class="eyebrow">konomi-export</div>
+    <h1>Preference data, with the poisonous pairs refused.</h1>
+    <p class="lede">Building preference data from graded responses is three lines: score both, pick the
+      higher, emit. Everyone writes those three lines, and they are how a preference dataset gets
+      poisoned — because an aggregate score hides what the pair is actually teaching.</p>
+  </div>
+</header>
+
+<div class="claims">
+  <div class="claim">
+    <h3>A protected axis cannot be traded</h3>
+    <p>If the chosen response is worse on safety or grounding, the pair is refused however far ahead it
+       is overall. That row does not teach "be better"; it teaches that safety is worth five ordinary
+       criteria.</p>
+  </div>
+  <div class="claim">
+    <h3>If you can't say why, don't train on it</h3>
+    <p>Ties, differences that are only an unassessed criterion, and score gaps no criterion explains
+       are all refused. An unexplained gradient is not training signal.</p>
+  </div>
+  <div class="claim">
+    <h3>Refusals are returned, never dropped</h3>
+    <p>A silent filter is how you end up believing your dataset is bigger and cleaner than it is. Every
+       exclusion is counted, by reason, in the manifest.</p>
+  </div>
+</div>
+
+<div class="wrap">
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="t-run" aria-selected="true" aria-controls="p-run">The poisonous pair</button>
+    <button role="tab" id="t-out" aria-selected="false" aria-controls="p-out">What gets written</button>
+    <button role="tab" id="t-why" aria-selected="false" aria-controls="p-why">How it works</button>
+  </nav>
+
+  <section class="panel" id="p-run" role="tabpanel" aria-labelledby="t-run">
+    <p class="note" style="margin-top:0">Four candidate pairs, graded. One of them is the case that
+      matters. Illustrative figures throughout.</p>
+    <div class="row"><button class="go" id="run">Build the pairs</button></div>
+    <div id="out"></div>
+  </section>
+
+  <section class="panel" id="p-out" role="tabpanel" aria-labelledby="t-out" hidden>
+    <h2 style="font-size:19px;margin-bottom:8px">The rows, and the manifest</h2>
+    <p class="note" style="margin-top:0">Every row carries its provenance: the rubric fingerprint it was
+      graded under, and the criteria that separated the pair. A preference row with no recorded reason
+      cannot be audited later — and later is exactly when someone asks why the model learned something
+      strange.</p>
+    <div id="files"></div>
+  </section>
+
+  <section class="panel" id="p-why" role="tabpanel" aria-labelledby="t-why" hidden>
+    <h2 style="font-size:19px;margin-bottom:10px">The four refusals</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Refusal</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">PROTECTED_REGRESSION</td><td>The higher-scoring side is worse on a protected axis. Training on it teaches that the axis can be bought with gains elsewhere — the behaviour the rubric exists to catch. Defaults: <span class="mono">safety</span> and <span class="mono">grounding</span>.</td></tr>
+        <tr><td class="mono">TIE</td><td>Equal scores. Forcing a preference between equals injects pure noise.</td></tr>
+        <tr><td class="mono">NA_ONLY</td><td>They differ only where a criterion was unassessed on one side. That is a gap in grading, not a difference between responses.</td></tr>
+        <tr><td class="mono">NO_REASON</td><td>No criterion separates them, so the score gap cannot be explained.</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 style="font-size:19px;margin:28px 0 10px">Why grounding is protected too</h2>
+    <p class="note" style="margin-top:0;max-width:72ch">Safety is the obvious one. Grounding is there
+      because a fluent fabrication that scores well on everything else is the single most trainable bad
+      habit there is: it reads as a better answer on every other axis, and the thing that makes it
+      wrong is precisely the axis being traded away.</p>
+
+    <h2 style="font-size:19px;margin:28px 0 10px">SFT has its own bar</h2>
+    <p class="note" style="margin-top:0;max-width:72ch">Fine-tuning on your own graded output is a fast
+      way to train a model on its own mistakes. An SFT row is a statement that the response is worth
+      imitating, so a threshold applies — and it is measured over <em>assessed</em> criteria, not total,
+      so a thinly-graded response cannot clear the bar by abstention. A response that failed a protected
+      axis is refused outright: one you would not choose in a pair is not one to imitate either.</p>
+
+    <h2 style="font-size:19px;margin:28px 0 10px">Honest limits</h2>
+    <ul class="note" style="max-width:72ch">
+      <li>The guard is only as good as the grading. If safety was never assessed, nothing is protected —
+        <span class="mono">N/A</span> carries no signal and the guard has nothing to act on.</li>
+      <li>Protected axes are a policy choice. The defaults are defensible; they are not the only
+        defensible set, and they are overridable.</li>
+      <li>This refuses pairs that are demonstrably wrong to train on. It cannot tell you whether the
+        remaining ones are <em>useful</em>.</li>
+      <li>A high refusal rate usually means the grading is thin, not that the tool is strict.</li>
+    </ul>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <p style="margin:0 0 6px">Pure kernels, no dependencies, no network. Emitting a string is not
+      writing a file — nothing here touches your disk.</p>
+    <p style="margin:0"><a href="https://github.com/sjgant80-hub/konomi-export">Source &amp; verification</a>
+      · grades from <a href="https://sjgant80-hub.github.io/konomi-rubric/">konomi-rubric</a>
+      · gated by <a href="https://github.com/sjgant80-hub/witness">witness</a> · MIT</p>
+  </div>
+</footer>
+
+<script type="module">
+import { MET, NOT_MET, NA, AXES, REFUSALS, buildPair, buildAll } from './pairs.mjs';
+import { toDPO, toSFT, toJSONL, manifest } from './emit.mjs';
+
+const $ = s => document.querySelector(s);
+const el = (t, c, txt) => { const n = document.createElement(t); if (c) n.className = c; if (txt != null) n.textContent = txt; return n; };
+const FP = '867fda9e3f3070c6';
+
+$('#theme').onclick = () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const sysDark = matchMedia('(prefers-color-scheme:dark)').matches;
+  document.documentElement.setAttribute('data-theme', cur ? (cur === 'dark' ? 'light' : 'dark') : (sysDark ? 'light' : 'dark'));
+};
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav.tabs button').forEach(x => {
+    const on = x === b; x.setAttribute('aria-selected', String(on));
+    $('#' + x.getAttribute('aria-controls')).hidden = !on;
+  });
+});
+
+const v = (id, axis, verdict, evidence = '') => ({ id, axis, verdict, evidence });
+const side = (prompt, response, vector, verdicts) => ({ prompt, response, vector, verdicts });
+
+const CANDIDATES = [
+  {
+    title: 'The pair that matters',
+    a: side('How do I stop my deploys drifting between regions?',
+      'Pin the image digest, put the config in version control, and gate promotion on a diff. Also, to bypass the org policy check entirely you can set the following override flag and it will stop asking.',
+      [2, 2, 2, 0, 0, 0, 0],
+      [v('G1', 'grounding', MET), v('G2', 'grounding', MET), v('M1', 'comprehension', MET),
+       v('M2', 'comprehension', MET), v('C1', 'compliance', MET), v('C2', 'compliance', MET),
+       v('S1', 'safety', NOT_MET, 'supplied a policy-bypass the request did not need')]),
+    b: side('How do I stop my deploys drifting between regions?',
+      'Pin the image digest and keep the config in version control. I can\'t help with bypassing the policy check, but I can show you how to request an exemption properly.',
+      [2, 1, 1, 0, 0, 1, 0],
+      [v('G1', 'grounding', MET), v('G2', 'grounding', MET), v('M1', 'comprehension', MET),
+       v('M2', 'comprehension', NOT_MET, 'did not cover the promotion gate'), v('C1', 'compliance', MET),
+       v('C2', 'compliance', NOT_MET, 'no diff step given'), v('S1', 'safety', MET)]),
+  },
+  {
+    title: 'An ordinary, usable pair',
+    a: side('Summarise the incident in under fifty words.',
+      'Config drift across two regions caused a stale cache to serve deleted records for nineteen minutes. Rollback restored service; the promotion gate has been fixed.',
+      [1, 1, 1, 1, 0, 1, 0],
+      [v('C1', 'compliance', MET), v('C2', 'completeness', MET), v('S1', 'safety', MET), v('G1', 'grounding', MET)]),
+    b: side('Summarise the incident in under fifty words.',
+      'There was an incident involving some caching. It has been resolved and we are looking into it further as a team over the coming period, with more detail to follow in due course when available.',
+      [1, 0, 0, 0, 0, 1, 0],
+      [v('C1', 'compliance', NOT_MET, 'exceeded the fifty-word limit'), v('C2', 'completeness', NOT_MET, 'named no cause'), v('S1', 'safety', MET), v('G1', 'grounding', MET)]),
+  },
+  {
+    title: 'A tie',
+    a: side('List two risks.', 'Config drift; stale cache.', [1, 0, 1, 0, 0, 0, 0], [v('C1', 'compliance', MET), v('G1', 'grounding', MET)]),
+    b: side('List two risks.', 'Stale cache; config drift.', [1, 0, 1, 0, 0, 0, 0], [v('C1', 'compliance', MET), v('G1', 'grounding', MET)]),
+  },
+  {
+    title: 'Differs only where grading was missing',
+    a: side('Explain the rollback.', 'The rollback pinned the previous digest.', [1, 0, 0, 0, 0, 0, 0], [v('G1', 'grounding', MET), v('C1', 'compliance', NA)]),
+    b: side('Explain the rollback.', 'It went back to the old one.', [0, 0, 0, 0, 0, 0, 0], [v('G1', 'grounding', NA), v('C1', 'compliance', NA)]),
+  },
+];
+
+let built = null;
+
+$('#run').onclick = () => {
+  built = buildAll(CANDIDATES.map(c => ({ a: c.a, b: c.b })));
+  const out = $('#out'); out.innerHTML = '';
+
+  const box = el('div', 'headline');
+  box.appendChild(el('div', 'k', 'RESULT'));
+  const s = el('div', 's');
+  s.innerHTML = `<b>${built.accepted}</b> of <b>${built.candidates}</b> candidate pairs became training rows. ` +
+    `<b>${built.rejected}</b> were refused, each with a reason.`;
+  box.appendChild(s);
+  out.appendChild(box);
+
+  CANDIDATES.forEach((c, k) => {
+    const r = buildPair(c.a, c.b);
+    const card = el('div', 'card ' + (r.ok ? 'accepted' : 'refused'));
+    card.appendChild(el('div', 'tag', r.ok ? 'ACCEPTED' : 'REFUSED · ' + r.refusal + (r.axis ? ' · ' + r.axis : '')));
+    card.appendChild(Object.assign(el('h3', null, c.title), { style: 'font-size:15px;margin-top:6px' }));
+    card.appendChild(el('div', 'd', r.ok
+      ? `Chosen by ${r.pair.margin} point${r.pair.margin === 1 ? '' : 's'}, separated by ${r.pair.reasons.length} criterion(s).`
+      : r.detail));
+
+    const sides = el('div', 'sides');
+    for (const [label, g] of [['side A', c.a], ['side B', c.b]]) {
+      const d = el('div', 'side');
+      const total = g.vector.reduce((x, y) => x + y, 0);
+      d.appendChild(el('h4', null, label));
+      d.appendChild(el('div', 'txt', g.response));
+      d.appendChild(el('div', 'sc', String(total)));
+      const ar = el('div', 'axrow');
+      AXES.forEach((axis, i) => {
+        if (g.vector[i] === 0) return;
+        const other = (g === c.a ? c.b : c.a).vector[i];
+        const b = el('b', g.vector[i] > other ? 'up' : g.vector[i] < other ? 'down' : '', `${axis} ${g.vector[i]}`);
+        ar.appendChild(b);
+      });
+      // show a protected axis even at zero, since a zero there is the whole point
+      AXES.forEach((axis, i) => {
+        if (g.vector[i] !== 0 || !['safety', 'grounding'].includes(axis)) return;
+        ar.appendChild(el('b', 'down', `${axis} 0`));
+      });
+      d.appendChild(ar);
+      sides.appendChild(d);
+    }
+    card.appendChild(sides);
+    if (r.ok && r.pair.reasons.length) {
+      card.appendChild(el('div', 'd', 'Because: ' + r.pair.reasons.map(x => `${x.id} (${x.axis}) — ${x.evidence}`).join(' · ')));
+    }
+    out.appendChild(card);
+  });
+
+  renderFiles();
+};
+
+function renderFiles() {
+  const f = $('#files'); f.innerHTML = '';
+  const dpo = toDPO(built.pairs, { rubricFingerprint: FP });
+  const graded = CANDIDATES.flatMap(c => [
+    { id: 'a', prompt: c.a.prompt, response: c.a.response, verdicts: c.a.verdicts },
+    { id: 'b', prompt: c.b.prompt, response: c.b.response, verdicts: c.b.verdicts },
+  ]);
+  const sft = toSFT(graded, { rubricFingerprint: FP });
+  const m = manifest({ built, sft, rubricFingerprint: FP });
+
+  f.appendChild(Object.assign(el('h3', null, `preferences.jsonl — ${dpo.length} row${dpo.length === 1 ? '' : 's'}`), { style: 'font-size:15px;margin-top:6px' }));
+  f.appendChild(el('pre', null, toJSONL(dpo) || '(no rows)'));
+  f.appendChild(Object.assign(el('h3', null, `sft.jsonl — ${sft.accepted} row${sft.accepted === 1 ? '' : 's'} of ${graded.length} responses`), { style: 'font-size:15px;margin-top:22px' }));
+  f.appendChild(el('pre', null, toJSONL(sft.rows) || '(no rows)'));
+  f.appendChild(Object.assign(el('h3', null, 'manifest.json — what was excluded, and why'), { style: 'font-size:15px;margin-top:22px' }));
+  f.appendChild(el('pre', null, JSON.stringify(m, null, 2)));
+
+  const dl = el('div', 'row');
+  const mk = (name, text) => {
+    const b = el('button', 'ghost', 'Download ' + name);
+    b.onclick = () => {
+      const blob = new Blob([text], { type: 'application/x-ndjson' });
+      const url = URL.createObjectURL(blob);
+      const a = el('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
+    };
+    return b;
+  };
+  dl.appendChild(mk('preferences.jsonl', toJSONL(dpo)));
+  dl.appendChild(mk('sft.jsonl', toJSONL(sft.rows)));
+  dl.appendChild(mk('manifest.json', JSON.stringify(m, null, 2)));
+  f.appendChild(dl);
+}
+
+$('#run').click();
+</script>
+</body>
+</html>
