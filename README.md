@@ -2,6 +2,8 @@
 
 ### ▶ **Live: https://sjgant80-hub.github.io/konomi-export/**
 
+This repository is a cell of the [estate genome](https://sjgant80-hub.github.io/estate-genome/): its `seed.json` and `genome/` hooks pass the four-trait birth check on every push.
+
 Turn graded responses into SFT and DPO training rows — and refuse the pairs that would poison them.
 
 [![witness](https://github.com/sjgant80-hub/konomi-export/actions/workflows/witness.yml/badge.svg)](https://github.com/sjgant80-hub/konomi-export/actions/workflows/witness.yml)

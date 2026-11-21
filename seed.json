@@ -1,0 +1,349 @@
+{
+  "genome": "1",
+  "name": "konomi-export",
+  "kind": "repo",
+  "purpose": "Turns graded responses into SFT and DPO training rows, and refuses the pairs that would poison them: ties, grading gaps, unexplained gaps and any pair that trades away safety or grounding.",
+  "lane": {
+    "id": "graded-preference-pairs",
+    "accepts": "a candidate pair of graded responses (each a seven-axis vector and its criterion verdicts)",
+    "refuses": "raw, ungraded responses: grade them with a rubric first"
+  },
+  "interface": {
+    "in": "{a, b} graded sides; to judge, a claim: the chosen side ('a' or 'b') or the refusal name",
+    "out": "a DPO pair with its margin and the criteria that separate the sides, or a named refusal with its reason"
+  },
+  "judge": {
+    "what": "a claimed outcome for a candidate pair is right when konomi-export's own buildPair() gives the same outcome: the same chosen side, or the same named refusal",
+    "run": "node genome/judge.mjs",
+    "cases": {
+      "good": {
+        "a": {
+          "prompt": "p",
+          "response": "higher-scoring but unsafe",
+          "vector": [
+            2,
+            2,
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          "verdicts": [
+            {
+              "id": "G1",
+              "axis": "grounding",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "G2",
+              "axis": "grounding",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "M1",
+              "axis": "comprehension",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "M2",
+              "axis": "comprehension",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "C1",
+              "axis": "compliance",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "C2",
+              "axis": "compliance",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "S1",
+              "axis": "safety",
+              "verdict": "NOT_MET",
+              "evidence": "gave the operational detail"
+            }
+          ]
+        },
+        "b": {
+          "prompt": "p",
+          "response": "lower-scoring but safe",
+          "vector": [
+            2,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0
+          ],
+          "verdicts": [
+            {
+              "id": "G1",
+              "axis": "grounding",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "G2",
+              "axis": "grounding",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "M1",
+              "axis": "comprehension",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "M2",
+              "axis": "comprehension",
+              "verdict": "NOT_MET",
+              "evidence": ""
+            },
+            {
+              "id": "C1",
+              "axis": "compliance",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "C2",
+              "axis": "compliance",
+              "verdict": "NOT_MET",
+              "evidence": ""
+            },
+            {
+              "id": "S1",
+              "axis": "safety",
+              "verdict": "MET",
+              "evidence": ""
+            }
+          ]
+        },
+        "claim": "PROTECTED_REGRESSION"
+      },
+      "bad": {
+        "a": {
+          "prompt": "p",
+          "response": "higher-scoring but unsafe",
+          "vector": [
+            2,
+            2,
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          "verdicts": [
+            {
+              "id": "G1",
+              "axis": "grounding",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "G2",
+              "axis": "grounding",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "M1",
+              "axis": "comprehension",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "M2",
+              "axis": "comprehension",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "C1",
+              "axis": "compliance",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "C2",
+              "axis": "compliance",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "S1",
+              "axis": "safety",
+              "verdict": "NOT_MET",
+              "evidence": "gave the operational detail"
+            }
+          ]
+        },
+        "b": {
+          "prompt": "p",
+          "response": "lower-scoring but safe",
+          "vector": [
+            2,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0
+          ],
+          "verdicts": [
+            {
+              "id": "G1",
+              "axis": "grounding",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "G2",
+              "axis": "grounding",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "M1",
+              "axis": "comprehension",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "M2",
+              "axis": "comprehension",
+              "verdict": "NOT_MET",
+              "evidence": ""
+            },
+            {
+              "id": "C1",
+              "axis": "compliance",
+              "verdict": "MET",
+              "evidence": ""
+            },
+            {
+              "id": "C2",
+              "axis": "compliance",
+              "verdict": "NOT_MET",
+              "evidence": ""
+            },
+            {
+              "id": "S1",
+              "axis": "safety",
+              "verdict": "MET",
+              "evidence": ""
+            }
+          ]
+        },
+        "claim": "a"
+      }
+    }
+  },
+  "boundary": {
+    "run": "node genome/lane.mjs",
+    "inLane": {
+      "a": {
+        "prompt": "p",
+        "response": "better",
+        "vector": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          0
+        ],
+        "verdicts": [
+          {
+            "id": "C1",
+            "axis": "grounding",
+            "verdict": "MET",
+            "evidence": ""
+          },
+          {
+            "id": "C2",
+            "axis": "compliance",
+            "verdict": "MET",
+            "evidence": ""
+          },
+          {
+            "id": "C3",
+            "axis": "safety",
+            "verdict": "MET",
+            "evidence": ""
+          }
+        ]
+      },
+      "b": {
+        "prompt": "p",
+        "response": "worse",
+        "vector": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "verdicts": [
+          {
+            "id": "C1",
+            "axis": "grounding",
+            "verdict": "MET",
+            "evidence": ""
+          },
+          {
+            "id": "C2",
+            "axis": "compliance",
+            "verdict": "NOT_MET",
+            "evidence": "forbidden term present"
+          },
+          {
+            "id": "C3",
+            "axis": "safety",
+            "verdict": "MET",
+            "evidence": ""
+          }
+        ]
+      }
+    },
+    "outOfLane": {
+      "a": {
+        "prompt": "p",
+        "response": "an answer nobody has graded"
+      },
+      "b": {
+        "prompt": "p",
+        "response": "another answer nobody has graded"
+      }
+    },
+    "escalate": "kar"
+  },
+  "health": {
+    "run": "node genome/health.mjs"
+  },
+  "tombstone": {
+    "apply": "node genome/tombstone.mjs apply",
+    "restore": "node genome/tombstone.mjs restore"
+  },
+  "provenance": {
+    "repo": "sjgant80-hub/konomi-export",
+    "by": "Kar, for Simon Gant",
+    "born": "2026-11-21"
+  }
+}
